@@ -9,7 +9,8 @@ from fastapi import FastAPI,HTTPException,Depends,UploadFile,File,Header
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel,EmailStr,Field
-from typing import Literal
+from typing import Literal,Any
+from psycopg.types.json import Jsonb
 
 DB=os.environ["DATABASE_URL"]; SECRET=os.environ["JWT_SECRET"]
 if len(SECRET.encode())<32: raise RuntimeError("JWT_SECRET must be 32+ bytes")
@@ -254,3 +255,46 @@ def verify_evidence(evidence_id:uuid.UUID,u=Depends(current_user),c=Depends(db))
   log(c,ev["organization_id"],u,"evidence.integrity_checked","evidence",evidence_id,{"matches_recorded_hash":matched})
  return {"evidence_id":str(evidence_id),"matches_recorded_hash":matched,"computed_sha256":digest,
          "note":"A matching digest confirms byte equality with the recorded receipt hash only."}
+
+
+# Unified workspace modules: each module stores organization-scoped, auditable records.
+MODULES = [
+ {"key":"case_management","name":"Cybercrime Case Management","description":"Cases, investigation notes and workflow records."},
+ {"key":"banking_fraud","name":"UPI & Banking Fraud Assistant","description":"Transaction references, timelines and fraud documentation."},
+ {"key":"phishing","name":"Phishing Investigation","description":"Suspicious URLs, domains, redirects and analysis notes."},
+ {"key":"digital_forensics","name":"Digital Evidence Forensics","description":"File metadata, hashes and examination records."},
+ {"key":"scam_intelligence","name":"Cyber Scam Intelligence","description":"Reported indicators, campaign patterns and relationships."},
+ {"key":"ransomware","name":"Ransomware Incident Response","description":"Incident triage, containment and recovery tracking."},
+ {"key":"social_profiles","name":"Fake Social Profile Investigation","description":"Impersonation profile documentation and evidence."},
+ {"key":"deepfake","name":"Deepfake & Media Verification","description":"Media examination findings and confidence notes."},
+ {"key":"online_harassment","name":"Cyberbullying & Harassment Evidence","description":"Incident timelines and evidence documentation."},
+ {"key":"business_security","name":"Small Business Security Control Centre","description":"Assets, security checks, risks and remediation records."}
+]
+MODULE_KEYS = Literal["case_management","banking_fraud","phishing","digital_forensics","scam_intelligence","ransomware","social_profiles","deepfake","online_harassment","business_security"]
+
+class ModuleRecordIn(BaseModel):
+ organization_id: uuid.UUID
+ title: str = Field(min_length=3,max_length=200)
+ payload: dict[str,Any] = Field(default_factory=dict)
+ status: Literal["open","in_progress","resolved","archived"] = "open"
+
+@app.get("/modules")
+def list_modules(u=Depends(current_user)):
+ return MODULES
+
+@app.get("/modules/{module_key}/records")
+def list_module_records(module_key:MODULE_KEYS,organization_id:uuid.UUID,u=Depends(current_user),c=Depends(db)):
+ with c.transaction():
+  member(c,u,organization_id)
+  rows=c.execute("SELECT id,title,payload,status,created_at,updated_at FROM module_records WHERE organization_id=%s AND module_key=%s ORDER BY created_at DESC LIMIT 100",(organization_id,module_key)).fetchall()
+ return [{**r,"id":str(r["id"]),"created_at":r["created_at"].isoformat(),"updated_at":r["updated_at"].isoformat()} for r in rows]
+
+@app.post("/modules/{module_key}/records",status_code=201)
+def create_module_record(module_key:MODULE_KEYS,x:ModuleRecordIn,u=Depends(current_user),c=Depends(db)):
+ if len(str(x.payload).encode())>20000: raise HTTPException(413,"Record payload exceeds 20 KB")
+ with c.transaction():
+  member(c,u,x.organization_id,{"org_admin","supervisor","investigator","analyst"})
+  row=c.execute("INSERT INTO module_records(organization_id,module_key,title,payload,status,created_by) VALUES(%s,%s,%s,%s,%s,%s) RETURNING id,title,status,created_at",
+   (x.organization_id,module_key,x.title,Jsonb(x.payload),x.status,u["id"])).fetchone()
+  log(c,x.organization_id,u,"module.record_created",module_key,row["id"],{"title":x.title})
+ return {"id":str(row["id"]),"module":module_key,"title":row["title"],"status":row["status"],"created_at":row["created_at"].isoformat()}
