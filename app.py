@@ -270,6 +270,22 @@ MODULES = [
  {"key":"online_harassment","name":"Cyberbullying & Harassment Evidence","description":"Incident timelines and evidence documentation."},
  {"key":"business_security","name":"Small Business Security Control Centre","description":"Assets, security checks, risks and remediation records."}
 ]
+MODULE_SLUGS = {
+ "case_management":"cybercrime-cases",
+ "banking_fraud":"upi-banking-fraud",
+ "phishing":"phishing-investigation",
+ "digital_forensics":"digital-forensics",
+ "scam_intelligence":"scam-intelligence",
+ "ransomware":"ransomware-response",
+ "social_profiles":"fake-profile-investigation",
+ "deepfake":"deepfake-verification",
+ "online_harassment":"cyberbullying-evidence",
+ "business_security":"small-business-security"
+}
+@app.get("/{module_slug}")
+def module_page(module_slug:str):
+ if module_slug not in MODULE_SLUGS.values(): raise HTTPException(404,"Page not found")
+ return FileResponse("static/module.html")
 MODULE_KEYS = Literal["case_management","banking_fraud","phishing","digital_forensics","scam_intelligence","ransomware","social_profiles","deepfake","online_harassment","business_security"]
 
 class ModuleRecordIn(BaseModel):
@@ -280,7 +296,7 @@ class ModuleRecordIn(BaseModel):
 
 @app.get("/modules")
 def list_modules(u=Depends(current_user)):
- return MODULES
+ return [{**m,"url":"/"+MODULE_SLUGS[m["key"]]} for m in MODULES]
 
 @app.get("/modules/{module_key}/records")
 def list_module_records(module_key:MODULE_KEYS,organization_id:uuid.UUID,u=Depends(current_user),c=Depends(db)):
