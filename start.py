@@ -12,9 +12,9 @@ with psycopg.connect(admin_url, row_factory=dict_row) as conn:
     conn.execute(open("schema.sql",encoding="utf-8").read())
     exists=conn.execute("SELECT 1 FROM pg_roles WHERE rolname=%s",(app_user,)).fetchone()
     if exists:
-        conn.execute(sql.SQL("ALTER ROLE {} WITH LOGIN PASSWORD %s NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT").format(sql.Identifier(app_user)),(app_password,))
+        conn.execute(sql.SQL("ALTER ROLE {} WITH LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT").format(sql.Identifier(app_user),sql.Literal(app_password)))
     else:
-        conn.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD %s NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT").format(sql.Identifier(app_user)),(app_password,))
+        conn.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT").format(sql.Identifier(app_user),sql.Literal(app_password)))
     dbname=conn.execute("SELECT current_database() AS name").fetchone()["name"]
     conn.execute(sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(sql.Identifier(dbname),sql.Identifier(app_user)))
     conn.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(sql.Identifier(app_user)))
