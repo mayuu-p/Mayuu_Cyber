@@ -64,3 +64,27 @@ CREATE POLICY custody_org_scope ON custody_events USING (EXISTS(
  AND c.organization_id::text=current_setting('app.org_id',true)))
  WITH CHECK (EXISTS(SELECT 1 FROM evidence e JOIN cases c ON c.id=e.case_id WHERE e.id=evidence_id
  AND c.organization_id::text=current_setting('app.org_id',true)));
+
+
+-- Shared records powering the ten specialized product modules.
+CREATE TABLE IF NOT EXISTS module_records (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ organization_id uuid NOT NULL REFERENCES organizations(id),
+ module_key text NOT NULL CHECK(module_key IN (
+  'case_management','banking_fraud','phishing','digital_forensics','scam_intelligence',
+  'ransomware','social_profiles','deepfake','online_harassment','business_security'
+ )),
+ title text NOT NULL,
+ payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+ status text NOT NULL DEFAULT 'open' CHECK(status IN ('open','in_progress','resolved','archived')),
+ created_by uuid NOT NULL REFERENCES users(id),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS module_records_org_key_created_idx ON module_records(organization_id,module_key,created_at DESC);
+ALTER TABLE module_records ENABLE ROW LEVEL SECURITY;
+ALTER TABLE module_records FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS module_records_org_scope ON module_records;
+CREATE POLICY module_records_org_scope ON module_records
+ USING (organization_id::text=current_setting('app.org_id',true))
+ WITH CHECK (organization_id::text=current_setting('app.org_id',true));
