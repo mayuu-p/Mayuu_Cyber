@@ -68,7 +68,7 @@ def member(c,u,org,roles=None):
 
 def log(c,org,u,action,typ,obj,details=None):
  c.execute("INSERT INTO audit_events(organization_id,actor_id,action,object_type,object_id,details) VALUES(%s,%s,%s,%s,%s,%s)",
- (org,u["id"] if u else None,action,typ,str(obj),details or {}))
+ (org,u["id"] if u else None,action,typ,str(obj),Jsonb(details or {})))
 
 @app.get("/")
 def root(): return FileResponse("static/index.html")
