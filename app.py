@@ -187,10 +187,14 @@ async def upload(case_id:uuid.UUID,file:UploadFile=File(...),u=Depends(current_u
 
 @app.get("/evidence/{evidence_id}/custody")
 def custody(evidence_id:uuid.UUID,u=Depends(current_user),c=Depends(db)):
- rows=c.execute("""SELECT ce.action,ce.event_hash,ce.note,ce.created_at,ce.actor_id
- FROM custody_events ce JOIN evidence e ON e.id=ce.evidence_id JOIN cases cs ON cs.id=e.case_id
- JOIN memberships m ON m.organization_id=cs.organization_id
- WHERE ce.evidence_id=%s AND m.user_id=%s AND m.active=true ORDER BY ce.created_at""",(evidence_id,u["id"])).fetchall()
+ with c.transaction():
+  ms=c.execute("SELECT organization_id FROM memberships WHERE user_id=%s AND active=true",(u["id"],)).fetchall()
+  rows=[]
+  for m in ms:
+   member(c,u,m["organization_id"])
+   rows=c.execute("SELECT ce.action,ce.event_hash,ce.note,ce.created_at,ce.actor_id FROM custody_events ce JOIN evidence e ON e.id=ce.evidence_id JOIN cases cs ON cs.id=e.case_id WHERE ce.evidence_id=%s AND cs.organization_id=%s ORDER BY ce.created_at",(evidence_id,m["organization_id"])).fetchall()
+   if rows: break
+ if not rows: raise HTTPException(404,"Evidence not found")
  return [{**r,"actor_id":str(r["actor_id"]),"created_at":r["created_at"].isoformat()} for r in rows]
 
 @app.get("/audit/events")
