@@ -4,13 +4,13 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-mayuu_cyber}
-      POSTGRES_USER: ${POSTGRES_USER:-mayuu_runtime}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
     healthcheck:
-      test: ["CMD-SHELL","pg_isready -U ${POSTGRES_USER:-mayuu_runtime} -d ${POSTGRES_DB:-mayuu_cyber}"]
+      test: ["CMD-SHELL","pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-mayuu_cyber}"]
       interval: 5s
       timeout: 3s
       retries: 20
