@@ -32,4 +32,7 @@ Connect `mayuu-p/Mayuu_Cyber` to Railway (or another Docker host), deploy branch
 ## Important
 This is a V1 development foundation, **not production-certified forensic software**. Do not upload real victim data or evidence until MFA, institutional verification, rate limiting, private encrypted/versioned object storage, malware quarantine, signed/WORM audit anchoring, retention controls, backup restore tests, independent penetration testing and legal/privacy review are complete. A hash proves received-byte integrity only; it does not prove source authenticity or legal admissibility.
 
-See [Security Model](docs/SECURITY.md) and [Product Roadmap](docs/ROADMAP.md).
+Live V1 dashboard: https://mayuu-cyber-api-production.up.railway.app/  
+API documentation: https://mayuu-cyber-api-production.up.railway.app/docs  
+
+See [System Architecture](docs/ARCHITECTURE.md), [API Reference](docs/API.md), [Security Model](docs/SECURITY.md) and [Product Roadmap](docs/ROADMAP.md).
