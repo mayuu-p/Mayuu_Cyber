@@ -203,3 +203,53 @@ def audit_events(organization_id:uuid.UUID,u=Depends(current_user),c=Depends(db)
   member(c,u,organization_id,{"org_admin","supervisor"})
   rows=c.execute("SELECT action,object_type,object_id,details,created_at FROM audit_events WHERE organization_id=%s ORDER BY created_at DESC LIMIT 100",(organization_id,)).fetchall()
  return [{**r,"created_at":r["created_at"].isoformat()} for r in rows]
+
+
+@app.get("/cases/{case_id}")
+def case_detail(case_id:uuid.UUID,u=Depends(current_user),c=Depends(db)):
+ with c.transaction():
+  ms=c.execute("SELECT organization_id FROM memberships WHERE user_id=%s AND active=true",(u["id"],)).fetchall()
+  row=None
+  for m in ms:
+   member(c,u,m["organization_id"])
+   row=c.execute("SELECT id,reference,title,summary,status,priority,created_at FROM cases WHERE id=%s AND organization_id=%s",
+                 (case_id,m["organization_id"])).fetchone()
+   if row: break
+ if not row: raise HTTPException(404,"Case not found")
+ return {**row,"id":str(row["id"]),"created_at":row["created_at"].isoformat()}
+
+@app.get("/cases/{case_id}/evidence")
+def case_evidence(case_id:uuid.UUID,u=Depends(current_user),c=Depends(db)):
+ with c.transaction():
+  ms=c.execute("SELECT organization_id FROM memberships WHERE user_id=%s AND active=true",(u["id"],)).fetchall()
+  rows=[]
+  for m in ms:
+   member(c,u,m["organization_id"])
+   exists=c.execute("SELECT 1 FROM cases WHERE id=%s AND organization_id=%s",(case_id,m["organization_id"])).fetchone()
+   if exists:
+    rows=c.execute("SELECT id,original_name,media_type,size_bytes,sha256,created_at FROM evidence WHERE case_id=%s ORDER BY created_at DESC",(case_id,)).fetchall()
+    break
+  if not exists: raise HTTPException(404,"Case not found")
+ return [{**r,"id":str(r["id"]),"created_at":r["created_at"].isoformat()} for r in rows]
+
+@app.post("/evidence/{evidence_id}/verify")
+def verify_evidence(evidence_id:uuid.UUID,u=Depends(current_user),c=Depends(db)):
+ with c.transaction():
+  ms=c.execute("SELECT organization_id FROM memberships WHERE user_id=%s AND active=true",(u["id"],)).fetchall()
+  ev=None
+  for m in ms:
+   member(c,u,m["organization_id"])
+   ev=c.execute("SELECT e.id,e.storage_key,e.sha256,c.organization_id FROM evidence e JOIN cases c ON c.id=e.case_id WHERE e.id=%s AND c.organization_id=%s",
+                (evidence_id,m["organization_id"])).fetchone()
+   if ev: break
+  if not ev: raise HTTPException(404,"Evidence not found")
+  path=STORE/ev["storage_key"]
+  if not path.is_file(): raise HTTPException(404,"Evidence bytes unavailable")
+  h=hashlib.sha256()
+  with path.open("rb") as stream:
+   for chunk in iter(lambda:stream.read(1024*1024),b""): h.update(chunk)
+  digest=h.hexdigest()
+  matched=(digest==ev["sha256"].strip())
+  log(c,ev["organization_id"],u,"evidence.integrity_checked","evidence",evidence_id,{"matches_recorded_hash":matched})
+ return {"evidence_id":str(evidence_id),"matches_recorded_hash":matched,"computed_sha256":digest,
+         "note":"A matching digest confirms byte equality with the recorded receipt hash only."}
