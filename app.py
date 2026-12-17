@@ -30,7 +30,7 @@ class Login(BaseModel):
  password:str
 class OrgIn(BaseModel):
  name:str=Field(min_length=2,max_length=180)
- kind:Literal["professional","business","institution","police"]="professional"
+ kind:Literal["professional","business"]="professional"
 class ReportIn(BaseModel):
  category:Literal["financial_fraud","phishing","impersonation","malware","harassment","other"]
  description:str=Field(min_length=20,max_length=10000)
@@ -223,6 +223,7 @@ def case_evidence(case_id:uuid.UUID,u=Depends(current_user),c=Depends(db)):
  with c.transaction():
   ms=c.execute("SELECT organization_id FROM memberships WHERE user_id=%s AND active=true",(u["id"],)).fetchall()
   rows=[]
+  exists=None
   for m in ms:
    member(c,u,m["organization_id"])
    exists=c.execute("SELECT 1 FROM cases WHERE id=%s AND organization_id=%s",(case_id,m["organization_id"])).fetchone()
